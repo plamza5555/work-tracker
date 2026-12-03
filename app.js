@@ -3802,6 +3802,8 @@
     // Day modal sidebar collapse/expand
     const applySidebarCollapseState = (collapsed) => {
       if (el.dayModalGrid) el.dayModalGrid.classList.toggle('sidebar-collapsed', collapsed);
+      const modalBox = el.dayModal ? el.dayModal.querySelector('.modal-day-view') : null;
+      if (modalBox) modalBox.classList.toggle('is-compact', collapsed);
       if (el.btnExpandSidebar) el.btnExpandSidebar.style.display = collapsed ? 'inline-flex' : 'none';
       try {
         localStorage.setItem('work_tracker_sidebar_collapsed', JSON.stringify(collapsed));

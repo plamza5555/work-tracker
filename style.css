@@ -661,6 +661,11 @@ body.theme-light .day-cell.is-holiday {
   width: 95vw;
   max-height: 88vh;
   height: auto;
+  transition: max-width 0.2s ease;
+}
+
+.modal-day-view.is-compact {
+  max-width: 780px;
 }
 
 .modal-header {
