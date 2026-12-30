@@ -441,6 +441,10 @@
             <span>ยังไม่ได้ตั้งภาพพื้นหลัง (ใช้สีธีมเริ่มต้น)</span>
           </div>
         </div>
+        <div id="bgPositionHint" class="bg-position-hint" style="display: none;">
+          <span>✋ ลากบนรูปเพื่อปรับตำแหน่ง • เลื่อนลูกกลิ้งเมาส์เพื่อซูม</span>
+          <button type="button" id="btnResetBgPosition" class="btn-reset-pos">↺ รีเซ็ตตำแหน่ง</button>
+        </div>
 
         <input type="file" id="bgImageInput" accept="image/*" style="display: none;">
         <div class="bg-action-row">
@@ -453,6 +457,14 @@
         </div>
 
         <div id="bgSlidersSection" class="bg-sliders-section" style="display: none;">
+          <div class="bg-slider-row">
+            <div class="bg-slider-header">
+              <label for="bgZoomRange">ขนาด / ซูมรูปพื้นหลัง (Zoom)</label>
+              <span id="bgZoomValue" class="bg-slider-val">100%</span>
+            </div>
+            <input type="range" id="bgZoomRange" min="100" max="250" value="100" class="bg-range-input">
+          </div>
+
           <div class="bg-slider-row">
             <div class="bg-slider-header">
               <label for="bgOverlayRange">ความมืดของฟิลเตอร์ทับ (ช่วยให้ตัวหนังสืออ่านง่าย)</label>

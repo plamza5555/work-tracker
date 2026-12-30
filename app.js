@@ -404,10 +404,14 @@
     btnBgNextMonth: document.getElementById('btnBgNextMonth'),
     bgModalMonthName: document.getElementById('bgModalMonthName'),
     bgPreviewBox: document.getElementById('bgPreviewBox'),
+    bgPositionHint: document.getElementById('bgPositionHint'),
+    btnResetBgPosition: document.getElementById('btnResetBgPosition'),
     bgImageInput: document.getElementById('bgImageInput'),
     btnUploadBgImage: document.getElementById('btnUploadBgImage'),
     btnResetBgImage: document.getElementById('btnResetBgImage'),
     bgSlidersSection: document.getElementById('bgSlidersSection'),
+    bgZoomRange: document.getElementById('bgZoomRange'),
+    bgZoomValue: document.getElementById('bgZoomValue'),
     bgOverlayRange: document.getElementById('bgOverlayRange'),
     bgOverlayValue: document.getElementById('bgOverlayValue'),
     bgBlurRange: document.getElementById('bgBlurRange'),
@@ -571,10 +575,41 @@
         hasImage: false,
         overlayOpacity: 40,
         blur: 0,
-        cardOpacity: 78
+        cardOpacity: 78,
+        posX: 50,
+        posY: 50,
+        zoom: 100
       };
+    } else {
+      const m = state.bgSettings.months[monthKey];
+      if (m.posX === undefined) m.posX = 50;
+      if (m.posY === undefined) m.posY = 50;
+      if (m.zoom === undefined) m.zoom = 100;
     }
     return state.bgSettings.months[monthKey];
+  }
+
+  function applyBgTransformStyles(cfg) {
+    const posX = Math.max(0, Math.min(100, cfg.posX ?? 50));
+    const posY = Math.max(0, Math.min(100, cfg.posY ?? 50));
+    const zoom = Math.max(100, Math.min(250, cfg.zoom ?? 100));
+    const scale = (zoom / 100) * 1.03; // slight overscan prevents blur edge halo
+
+    if (el.customBgLayer) {
+      el.customBgLayer.style.backgroundPosition = `${posX}% ${posY}%`;
+      el.customBgLayer.style.transformOrigin = `${posX}% ${posY}%`;
+      el.customBgLayer.style.transform = `scale(${scale.toFixed(3)})`;
+    }
+    if (el.bgPreviewBox && cfg.hasImage) {
+      el.bgPreviewBox.style.backgroundPosition = `${posX}% ${posY}%`;
+      if (zoom > 100) {
+        el.bgPreviewBox.style.backgroundSize = `${zoom}% auto`;
+      } else {
+        el.bgPreviewBox.style.backgroundSize = 'cover';
+      }
+    }
+    if (el.bgZoomRange) el.bgZoomRange.value = zoom;
+    if (el.bgZoomValue) el.bgZoomValue.textContent = `${zoom}%`;
   }
 
   function saveBgSettings() {
@@ -614,6 +649,8 @@
         el.bgPreviewBox.classList.add('has-image');
         el.bgPreviewBox.innerHTML = '';
       }
+      applyBgTransformStyles(cfg);
+      if (el.bgPositionHint) el.bgPositionHint.style.display = 'flex';
       if (el.btnResetBgImage) el.btnResetBgImage.style.display = 'inline-flex';
       if (el.bgSlidersSection) el.bgSlidersSection.style.display = 'flex';
     } else {
@@ -627,6 +664,8 @@
       }
       if (el.bgPreviewBox) {
         el.bgPreviewBox.style.backgroundImage = '';
+        el.bgPreviewBox.style.backgroundPosition = 'center';
+        el.bgPreviewBox.style.backgroundSize = 'cover';
         el.bgPreviewBox.classList.remove('has-image');
         el.bgPreviewBox.innerHTML = `
           <div class="bg-preview-empty">
@@ -635,6 +674,7 @@
           </div>
         `;
       }
+      if (el.bgPositionHint) el.bgPositionHint.style.display = 'none';
       if (el.btnResetBgImage) el.btnResetBgImage.style.display = 'none';
       if (el.bgSlidersSection) el.bgSlidersSection.style.display = 'none';
     }
@@ -3964,6 +4004,81 @@
     }
     if (el.btnResetBgImage) {
       el.btnResetBgImage.addEventListener('click', resetCustomBackground);
+    }
+    if (el.btnResetBgPosition) {
+      el.btnResetBgPosition.addEventListener('click', () => {
+        const cfg = getMonthBgConfig(getCurrentBgMonthKey());
+        cfg.posX = 50;
+        cfg.posY = 50;
+        cfg.zoom = 100;
+        applyBgTransformStyles(cfg);
+        saveBgSettings();
+      });
+    }
+    if (el.bgZoomRange) {
+      el.bgZoomRange.addEventListener('input', (e) => {
+        const cfg = getMonthBgConfig(getCurrentBgMonthKey());
+        cfg.zoom = parseInt(e.target.value, 10);
+        applyBgTransformStyles(cfg);
+        saveBgSettings();
+      });
+    }
+    // Drag to reposition & wheel to zoom on bgPreviewBox
+    if (el.bgPreviewBox) {
+      let isDraggingBg = false;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let startPosX = 50;
+      let startPosY = 50;
+
+      el.bgPreviewBox.addEventListener('pointerdown', (e) => {
+        const cfg = getMonthBgConfig(getCurrentBgMonthKey());
+        if (!cfg.hasImage) return;
+        isDraggingBg = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        startPosX = cfg.posX ?? 50;
+        startPosY = cfg.posY ?? 50;
+        el.bgPreviewBox.classList.add('is-dragging');
+        if (el.bgPreviewBox.setPointerCapture) {
+          try { el.bgPreviewBox.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+      });
+
+      el.bgPreviewBox.addEventListener('pointermove', (e) => {
+        if (!isDraggingBg) return;
+        const cfg = getMonthBgConfig(getCurrentBgMonthKey());
+        const rect = el.bgPreviewBox.getBoundingClientRect();
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        // Dragging right moves viewport left (decreases background-position X%)
+        const sensitivity = 100 / Math.max(120, Math.min(rect.width, rect.height));
+        cfg.posX = Math.max(0, Math.min(100, Math.round(startPosX - dx * sensitivity)));
+        cfg.posY = Math.max(0, Math.min(100, Math.round(startPosY - dy * sensitivity)));
+        applyBgTransformStyles(cfg);
+      });
+
+      const endBgDrag = (e) => {
+        if (!isDraggingBg) return;
+        isDraggingBg = false;
+        el.bgPreviewBox.classList.remove('is-dragging');
+        if (e && el.bgPreviewBox.releasePointerCapture) {
+          try { el.bgPreviewBox.releasePointerCapture(e.pointerId); } catch (err) {}
+        }
+        saveBgSettings();
+      };
+      el.bgPreviewBox.addEventListener('pointerup', endBgDrag);
+      el.bgPreviewBox.addEventListener('pointercancel', endBgDrag);
+
+      el.bgPreviewBox.addEventListener('wheel', (e) => {
+        const cfg = getMonthBgConfig(getCurrentBgMonthKey());
+        if (!cfg.hasImage) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 5 : -5;
+        cfg.zoom = Math.max(100, Math.min(250, (cfg.zoom ?? 100) + delta));
+        applyBgTransformStyles(cfg);
+        saveBgSettings();
+      }, { passive: false });
     }
     if (el.bgOverlayRange) {
       el.bgOverlayRange.addEventListener('input', (e) => {
