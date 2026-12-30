@@ -1003,7 +1003,12 @@
 
     const diffMinutes = Math.round(((cloudData.updatedAt || Date.now()) - localTime) / 60000);
     if (el.conflictLocalDiffTag) {
-      el.conflictLocalDiffTag.textContent = diffMinutes > 60 ? `เก่ากว่า ~${Math.round(diffMinutes / 60)} ชม.` : (diffMinutes > 0 ? `เก่ากว่า ${diffMinutes} นาที` : 'ข้อมูลเก่ากว่า');
+      if (diffMinutes >= 0) {
+        el.conflictLocalDiffTag.textContent = diffMinutes > 60 ? `เก่ากว่า ~${Math.round(diffMinutes / 60)} ชม.` : (diffMinutes > 0 ? `เก่ากว่า ${diffMinutes} นาที` : 'ข้อมูลเก่ากว่า');
+      } else {
+        const aheadMin = Math.abs(diffMinutes);
+        el.conflictLocalDiffTag.textContent = aheadMin > 60 ? `ใหม่กว่า ~${Math.round(aheadMin / 60)} ชม.` : (aheadMin > 0 ? `ใหม่กว่า ${aheadMin} นาที` : 'ข้อมูลใหม่กว่า');
+      }
     }
 
     if (el.syncConflictModal) el.syncConflictModal.classList.add('active');
@@ -1019,6 +1024,22 @@
     if (!val) return;
     state.isSyncingFromRemote = true;
     try {
+      // Auto-backup local data before overwriting with remote data
+      try {
+        const existingLocal = localStorage.getItem('work_tracker_tasks');
+        const incomingJson = JSON.stringify(val.tasks || {});
+        if (existingLocal && existingLocal !== '{}' && existingLocal !== incomingJson) {
+          localStorage.setItem('work_tracker_pre_sync_backup', JSON.stringify({
+            savedAt: Date.now(),
+            tasks: state.tasks,
+            labels: state.labels,
+            holidays: state.holidays || {}
+          }));
+        }
+      } catch (backupErr) {
+        console.warn('Pre-sync safety backup failed', backupErr);
+      }
+
       if (val.tasks) state.tasks = val.tasks;
       if (val.labels) state.labels = val.labels;
       if (val.holidays) state.holidays = val.holidays;
@@ -1207,11 +1228,15 @@
       const localStats = getTaskSummaryStats(state.tasks);
       const isContentIdentical = JSON.stringify(state.tasks) === JSON.stringify(val.tasks || {});
 
-      // ตรวจสอบความขัดแย้ง (Conflict Detection):
-      // หากข้อมูล Cloud อัปเดตใหม่กว่าในเครื่องเกิน 10 วินาที และในเครื่องนี้มีงานอยู่ และข้อมูลทั้ง 2 ฝั่งไม่ตรงกัน
+      // ตรวจสอบความขัดแย้ง (Conflict Detection) ทั้ง 2 ฝั่ง:
+      // ป้องกันทั้งกรณี Cloud ใหม่กว่าเครื่อง และกรณีเครื่องใหม่กว่า Cloud (ไม่ให้ Cloud เก่าทับข้อมูลใหม่ในเครื่องเงียบๆ)
       const diffSeconds = Math.round((cloudTime - localTime) / 1000);
-      if (diffSeconds > 10 && localStats.total > 0 && !isContentIdentical && !isConflictModalOpen) {
-        console.warn(`[Sync Conflict] Cloud is newer by ${diffSeconds}s than local. Showing conflict prompt.`);
+      if (Math.abs(diffSeconds) > 10 && localStats.total > 0 && !isContentIdentical && !isConflictModalOpen) {
+        if (diffSeconds > 10) {
+          console.warn(`[Sync Conflict] Cloud is newer by ${diffSeconds}s than local. Showing conflict prompt.`);
+        } else {
+          console.warn(`[Sync Conflict] Local is newer by ${Math.abs(diffSeconds)}s than Cloud. Blocking overwrite and showing conflict prompt.`);
+        }
         openSyncConflictModal(val, localTime);
         return;
       }
